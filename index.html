@@ -402,6 +402,65 @@ h1 {
 }
 
 .burst { animation: burst 0.25s ease-out; }
+
+/* ---- Fallback textarea modal ---- */
+.copy-modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.75);
+  z-index: 200;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.copy-modal-overlay.show {
+  display: flex;
+}
+
+.copy-modal {
+  background: #1a1a2e;
+  border: 1px solid #333;
+  border-radius: 16px;
+  padding: 20px;
+  width: 100%;
+  max-width: 400px;
+}
+
+.copy-modal p {
+  font-size: 0.85rem;
+  color: #888;
+  margin-bottom: 10px;
+}
+
+.copy-modal textarea {
+  width: 100%;
+  height: 130px;
+  background: #0d0d1a;
+  color: #eee;
+  border: 1px solid #333;
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  resize: none;
+  font-family: inherit;
+}
+
+.copy-modal-close {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 14px;
+  background: #2a2a3e;
+  color: #aaa;
+  border: 1px solid #333;
+  border-radius: 10px;
+  font-size: 1rem;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
 </style>
 </head>
 <body>
@@ -483,11 +542,19 @@ h1 {
     </div>
 
     <button class="action-btn retry-btn" id="retryBtn">もう一回！</button>
-    <button class="action-btn share-btn" id="shareBtn">📋 スコアをシェア（コピー）</button>
+    <button class="action-btn share-btn" id="shareBtn">📤 スコアをシェア</button>
   </div>
 </div>
 
-<div class="toast" id="toast">クリップボードにコピーしました！</div>
+<div class="toast" id="toast"></div>
+
+<div class="copy-modal-overlay" id="copyModalOverlay">
+  <div class="copy-modal">
+    <p>以下のテキストを長押しして全選択→コピーしてください</p>
+    <textarea id="copyModalText" readonly></textarea>
+    <button class="copy-modal-close" id="copyModalClose">閉じる</button>
+  </div>
+</div>
 
 <script>
 // ---- Config ----
@@ -665,33 +732,48 @@ function restart() {
 }
 
 // ---- Share ----
-function share() {
+async function share() {
   const total   = scores.reduce((a, b) => a + b, 0);
   const rank    = rankText(total);
   const details = scores.map((s, i) => `${i + 1}回目: ${s}pt`).join(' / ');
   const text    = `🎮 ぴったり100！\n${rank}\n合計スコア: ${total}/3000点\n${details}\n\n#ぴったり100`;
 
-  const copy = (str) => {
-    if (navigator.clipboard && window.isSecureContext) {
-      return navigator.clipboard.writeText(str);
+  // 1. ネイティブシェアシート（スマホ）
+  if (navigator.share) {
+    try {
+      await navigator.share({ text });
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return; // ユーザーがキャンセル → fallbackしない
     }
-    // fallback
-    const ta = document.createElement('textarea');
-    ta.value = str;
-    ta.style.cssText = 'position:fixed;left:-9999px;';
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    return Promise.resolve();
-  };
+  }
 
-  copy(text).then(() => showToast()).catch(() => showToast());
+  // 2. クリップボードAPI（PC / HTTPS環境）
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('📋 クリップボードにコピーしました！');
+      return;
+    } catch (e) {}
+  }
+
+  // 3. 最終fallback：テキストエリアを表示して手動コピー
+  showFallbackModal(text);
 }
 
-function showToast() {
+function showFallbackModal(text) {
+  const overlay = document.getElementById('copyModalOverlay');
+  const ta      = document.getElementById('copyModalText');
+  ta.value = text;
+  overlay.classList.add('show');
+  // テキストを全選択して気づかせる
+  setTimeout(() => { ta.focus(); ta.select(); }, 100);
+}
+
+function showToast(msg) {
+  toast.textContent = msg;
   toast.classList.add('show');
-  setTimeout(() => toast.classList.remove('show'), 2200);
+  setTimeout(() => toast.classList.remove('show'), 2500);
 }
 
 // ---- Events ----
@@ -727,6 +809,23 @@ shareBtn2.addEventListener('click', share);
 
 document.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { e.preventDefault(); doStop(); }
+});
+
+// モーダルを閉じる（閉じるボタン・オーバーレイ背景タップ）
+const copyModalOverlay = document.getElementById('copyModalOverlay');
+const copyModalClose   = document.getElementById('copyModalClose');
+
+function closeModal() {
+  copyModalOverlay.classList.remove('show');
+}
+
+copyModalClose.addEventListener('click', closeModal);
+copyModalClose.addEventListener('touchstart', (e) => { e.preventDefault(); closeModal(); }, { passive: false });
+copyModalOverlay.addEventListener('touchstart', (e) => {
+  if (e.target === copyModalOverlay) { e.preventDefault(); closeModal(); }
+}, { passive: false });
+copyModalOverlay.addEventListener('click', (e) => {
+  if (e.target === copyModalOverlay) closeModal();
 });
 
 // ---- Boot ----
