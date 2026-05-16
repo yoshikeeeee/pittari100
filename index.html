@@ -456,7 +456,7 @@ h1 {
     <div class="feedback" id="feedback"></div>
 
     <button class="stop-btn" id="stopBtn">ストップ！</button>
-    <p class="key-hint">スペースキー でも止められます</p>
+    <p class="key-hint">画面タップ or スペースキーで止められます</p>
 
   </div>
 
@@ -695,18 +695,39 @@ function showToast() {
 }
 
 // ---- Events ----
+
+// ストップボタン：touchstart で即反応（300ms遅延を排除）、click はPC向けfallback
+stopBtn.addEventListener('touchstart', (e) => {
+  e.preventDefault(); // スクロール防止 & ghost click 防止
+  doStop();
+}, { passive: false });
 stopBtn.addEventListener('click', doStop);
-document.getElementById('retryBtn').addEventListener('click', restart);
-document.getElementById('shareBtn').addEventListener('click', share);
+
+// 画面全体タップでもストップ（gameScreen が表示中のみ有効）
+gameScreen.addEventListener('touchstart', (e) => {
+  e.preventDefault(); // スクロール防止
+  doStop();
+}, { passive: false });
+
+// リトライボタン
+const retryBtn = document.getElementById('retryBtn');
+retryBtn.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  restart();
+}, { passive: false });
+retryBtn.addEventListener('click', restart);
+
+// シェアボタン
+const shareBtn2 = document.getElementById('shareBtn');
+shareBtn2.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  share();
+}, { passive: false });
+shareBtn2.addEventListener('click', share);
 
 document.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { e.preventDefault(); doStop(); }
 });
-
-// Prevent double-tap zoom on iOS
-document.addEventListener('touchend', (e) => {
-  if (e.target === stopBtn) e.preventDefault();
-}, { passive: false });
 
 // ---- Boot ----
 accepting = true;
